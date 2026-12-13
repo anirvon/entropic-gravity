@@ -53,4 +53,52 @@ It writes a video at 10 frames per second to `entropic_string_evolution.mp4`.
 It saves the radius plot as `radius_evolution.png`.
 Each run replaces these files in the output directory. The example in `demo/` stays unchanged.
 
-Each run uses a new sequence of angles. The two curves on the radius plot show possible trends for one run.
+The script prints the random seed at the start of each run.
+Use the same seed to repeat the sequence of turns. Use a separate output directory to keep the previous results.
+
+```bash
+python3 entropic_string.py --seed 42 --output-dir runs/seed-42
+```
+
+## Read the radius plot
+
+The blue points show the radius in units of one link length. The dashed curves show two possible trends for a single chain.
+For frame number $n$, the red curve is $a e^{-bn}+c$ and the green curve is $a/(n+b)+c$.
+The script fits $a$, $b$, and $c$ separately for each curve. It keeps $a$ and $c$ nonnegative and $b$ positive.
+
+Each fit gives equal weight to all 101 radii. Three fitted parameters give $101-3=98$ nominal degrees of freedom.
+Consecutive frames are correlated, and the simulation supplies no covariance matrix.
+For this reason, the fits have no statistical $\chi^2/\mathrm{NDF}$ value.
+
+## Check the result across 10,000 chains
+
+Run this command to reproduce the table without creating images or a video.
+
+```bash
+python3 entropic_string.py --check
+```
+
+The check uses seed 42 and the same simulation code as the animation. Add `--seed` with a different integer to repeat the check with a new sample.
+All distances are in units of one link length.
+
+| Frame | Mean radius of the enclosing circle | Root mean square distance between the ends |
+| ---: | ---: | ---: |
+| 0 | 4.500 | 9.000 |
+| 5 | 2.927 | 5.850 |
+| 10 | 2.229 | 4.213 |
+| 25 | 1.832 | 3.050 |
+| 50 | 1.810 | 2.974 |
+| 100 | 1.811 | 2.981 |
+
+The two columns measure different properties. The circle contains every point. The distance between the ends uses only the first and last points.
+When the nine links have independent, uniformly distributed directions, the cross terms in the squared end-to-end distance average to zero.
+Each unit link contributes 1 to the mean square distance. The expected root mean square distance is therefore $\sqrt{9}=3$.
+
+## Run the tests
+
+```bash
+python3 -m unittest discover -s test -v
+```
+
+The tests check the fixed end, link lengths, initial circle, and repeatability.
+They also check the video and the decay curves. At each frame in the table, they compare the mean square distance between the ends with its theoretical value.

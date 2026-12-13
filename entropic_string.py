@@ -1,153 +1,158 @@
 #!/usr/bin/env python3
-import matplotlib
-matplotlib.use('Agg') # To plot without a display environment.
+"""Animate the motion of a stretched chain and plot its enclosing radius."""
 
-import numpy as np
-import matplotlib.pyplot as plt
-import cv2
+import argparse
+import secrets
+from pathlib import Path
+
 import av
-import os
+import cv2
+import numpy as np
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
+from matplotlib.patches import Circle
 from scipy.optimize import curve_fit
 
-# Parameters
-N = 10                  # Number of particles
-length = 1              # Length between particles
-num_frames = 100        # Number of frames in the simulation
+N_LINKS = 9
+STEPS = 100
+MAX_TURN = np.pi / 4
 
-# Initialize positions and angles
-angles = np.zeros(N)  # Initial angles
-positions = np.zeros((N, 2))  # Positions of each particle in 2D space
 
-# List to store radii of the minEnclosingCircle
-radii = []
+def simulate_chains(rng, n_chains=1, steps=STEPS):
+    """Yield the straight chains and then the positions after each turn."""
+    angles = np.zeros((n_chains, N_LINKS))
+    for frame in range(steps + 1):
+        if frame:
+            angles += rng.uniform(-MAX_TURN, MAX_TURN, size=angles.shape)
 
-# Set initial positions along the x-axis
-for i in range(N):
-    positions[i, :] = [i * length, 0]  # The first particle is at the origin
+        # Each angle gives the direction of a link relative to the x-axis.
+        points = np.zeros((n_chains, N_LINKS + 1, 2))
+        points[:, 1:, 0] = np.cumsum(np.cos(angles), axis=1)
+        points[:, 1:, 1] = np.cumsum(np.sin(angles), axis=1)
+        yield points
 
-# Directory to save frames
-frame_dir = 'frames'
-os.makedirs(frame_dir, exist_ok=True)
 
-def update_positions():
-    """ Update the positions of the string based on angles """
-    for i in range(1, N):
-        positions[i, 0] = positions[i - 1, 0] + length * np.cos(angles[i])
-        positions[i, 1] = positions[i - 1, 1] + length * np.sin(angles[i])
+def enclosing_circle(points):
+    """Return the center and radius of the smallest circle that contains one chain."""
+    return cv2.minEnclosingCircle(points.astype(np.float32))
 
-def plot_frame(frame_idx):
-    """ Plot and save the current frame """
-    fig, ax = plt.subplots(figsize=(16, 9))
-    ax.plot(positions[:, 0], positions[:, 1], '-o')
-    
-    # Calculate and draw the enclosing circle
-    (x_center, y_center), radius = cv2.minEnclosingCircle(positions.astype(np.float32))
-    circle = plt.Circle((x_center, y_center), radius, color='blue', fill=False, linestyle='--', linewidth=1.5, alpha=0.5)
-    ax.add_artist(circle)
-    
-    ax.set_xlim(-N * length, N * length)
-    ax.set_ylim(-N * length, N * length)
+
+def sample_chain_sizes(rng):
+    """Yield the mean radius and the squared end-to-end distances for 10,000 chains."""
+    for frame, points in enumerate(simulate_chains(rng, n_chains=10_000)):
+        if frame in (0, 5, 10, 25, 50, 100):
+            radii = [enclosing_circle(chain)[1] for chain in points]
+            distances_squared = np.sum(points[:, -1] ** 2, axis=1)
+            yield frame, np.mean(radii), distances_squared
+
+
+def plot_frame(ax, points, frame_idx):
+    """Draw the chain and its enclosing circle. Return the radius."""
+    ax.clear()
+    ax.plot(points[:, 0], points[:, 1], '-o')
+    center, radius = enclosing_circle(points)
+    ax.add_patch(Circle(center, radius, color='blue', fill=False, linestyle='--', linewidth=1.5, alpha=0.5))
+
+    limit = N_LINKS + 1
+    ax.set_xlim(-limit, limit)
+    ax.set_ylim(-limit, limit)
     ax.set_aspect('equal', adjustable='box')
     ax.set_title(f"Frame {frame_idx}, Radius of Min Enclosing Circle: {radius:.2f}")
-    plt.savefig(f"{frame_dir}/frame_{frame_idx:04d}.png")
-    plt.close()
-    
-    # Store the radius
-    radii.append(radius)
-
-# Plot initial stretched frame
-plot_frame(0)
-
-# Simulation
-for frame in range(1, num_frames + 1):
-    # Adjust angles with weighted randomness
-    for i in range(1, N):
-        # max_variation = np.pi * (i / (N - 1))                                   # Linear growth of allowed angle variation from +/- 0 to +/- pi
-        # angles[i] += np.random.uniform(-max_variation, max_variation)           # Linear growth of allowed angle variation from +/- 0 to +/- pi
-        angle_variation = np.pi / 4                                               # Maximum random angle variation per frame (np.pi / 4)
-        angles[i] += np.random.uniform(-angle_variation, angle_variation)     # All points can freely vary their angles
-    update_positions()
-    plot_frame(frame)
-    
-    # Print the current frame number on the same line
-    print(f"Processing frame {frame}/{num_frames}", end='\r')
-
-# Ensure the final printout isn't on the same line as the progress
-print("\nSimulation complete.")
+    return radius
 
 
+def render_animation(rng, output_dir, steps=STEPS):
+    """Save each frame as a PNG and encode the same pixels in the video."""
+    frame_dir = output_dir / "frames"
+    frame_dir.mkdir(parents=True, exist_ok=True)
+    fig = Figure(figsize=(16, 9), dpi=100)
+    canvas = FigureCanvasAgg(fig)
+    ax = fig.subplots()
+    radii = []
+
+    with av.open(str(output_dir / "entropic_string_evolution.mp4"), mode="w") as video:
+        stream = video.add_stream("h264", rate=10)
+        stream.width, stream.height = canvas.get_width_height()
+        stream.pix_fmt = "yuv420p"
+
+        for index, chains in enumerate(simulate_chains(rng, steps=steps)):
+            radii.append(plot_frame(ax, chains[0], index))
+            canvas.print_png(frame_dir / f"frame_{index:04d}.png")
+            frame = av.VideoFrame.from_ndarray(np.asarray(canvas.buffer_rgba()), format="rgba")
+            for packet in stream.encode(frame):
+                video.mux(packet)
+            print(f"Processing frame {index}/{steps}", end="\r", flush=True)
+
+        for packet in stream.encode():
+            video.mux(packet)
+
+    print()
+    return np.asarray(radii)
 
 
-# Creating a video from images
-print("\nCreating a video from images...")
-
-frame_files = [f"{frame_dir}/frame_{i:04d}.png" for i in range(num_frames + 1)]
-images = [cv2.imread(frame) for frame in frame_files if frame is not None]
-output = av.open('entropic_string_evolution.mp4', mode='w') # Open an output container
-
-# Add a video stream, specifying codec and framerate
-stream = output.add_stream('h264', rate=10)  # Assuming a frame rate of 5 fps
-stream.width = images[0].shape[1]
-stream.height = images[0].shape[0]
-stream.pix_fmt = 'yuv420p'  # Most common pixel format for H.264
-
-# Write frames to video stream
-for img in images:
-    frame = av.VideoFrame.from_ndarray(img, format='bgr24')
-    for packet in stream.encode(frame):
-        output.mux(packet)
-
-# Flush stream
-for packet in stream.encode():
-    output.mux(packet)
-output.close() # Close the container
-print("Video processing complete.")
-
-
-
-
-# Plotting the radius evolution
-print("\nPlotting the minEnclosingCircle evolution...")
-plt.figure(figsize=(16, 9))
-plt.plot(radii, '-o', label='Measured Radii')  # Plot original radii data
-
-# Function for exponential decay fit
 def exp_decay(x, a, b, c):
     return a * np.exp(-b * x) + c
-    
-# Function for inverse decay fit
+
+
 def inverse_decay(x, a, b, c):
-    return a / (x + b) + c  # 'b' shifts x to avoid division by zero
-
-x_data = np.arange(len(radii))
-y_data = np.array(radii)
-
-# Fit the data to both models
-try:
-    popt_exp, pcov_exp = curve_fit(exp_decay, x_data, y_data, p0=[1, 0.01, 1])      # Try to fit the exp_decay with the initial guess [1, 0.01, 1]
-    fitted_radii_exp = exp_decay(x_data, *popt_exp)
-except RuntimeError as e:
-    print("Exponential fit did not converge:", e)
-
-try:
-    popt_inv, pcov_inv = curve_fit(inverse_decay, x_data, y_data, p0=[1, 1, 1])     # Try to fit the inverse_decay with the initial guess [1, 1, 1]
-    fitted_radii_inv = inverse_decay(x_data, *popt_inv)
-except RuntimeError as e:
-    print("Inverse fit did not converge:", e)
-
-# Plotting
-plt.figure(figsize=(16, 9))
-plt.plot(radii, '-o', label='Measured Radii')
-if 'fitted_radii_exp' in locals():
-    plt.plot(x_data, fitted_radii_exp, 'r--', label=f'Exponential Decay Fit: a={popt_exp[0]:.2f}, b={popt_exp[1]:.2f}, c={popt_exp[2]:.2f}')
-if 'fitted_radii_inv' in locals():
-    plt.plot(x_data, fitted_radii_inv, 'g--', label=f'Inverse Decay Fit: a={popt_inv[0]:.2f}, b={popt_inv[1]:.2f}, c={popt_inv[2]:.2f}')
-plt.xlabel('Frame')
-plt.ylabel('Radius of Min Enclosing Circle')
-plt.title('Evolution of Min Enclosing Circle Radius')
-plt.legend()
-plt.savefig("radius_evolution.png")
-plt.close()
+    return a / (x + b) + c
 
 
-print("\nDone.")
+def plot_radius_evolution(radii):
+    """Plot the measured radii and two unweighted decay curves."""
+    fig = Figure(figsize=(16, 9), dpi=100)
+    ax = fig.subplots()
+    frames = np.arange(len(radii))
+    ax.plot(frames, radii, '-o', label='Measured Radii')
+
+    models = (
+        (exp_decay, "Exponential", "r--", [2.5, 0.1, 2]),
+        (inverse_decay, "Inverse", "g--", [1, 1, 1]),
+    )
+    for model, name, style, guess in models:
+        # A positive b keeps the inverse curve finite at every frame, including frame zero.
+        try:
+            params, _ = curve_fit(model, frames, radii, p0=guess, bounds=([0, np.finfo(float).eps, 0], np.inf))
+        except RuntimeError as error:
+            print(f"{name} fit did not converge: {error}")
+            continue
+        a, b, c = params
+        ax.plot(frames, model(frames, *params), style, label=f'{name} Decay Fit: a={a:.2f}, b={b:.2f}, c={c:.2f}')
+
+    ax.set_xlabel('Frame')
+    ax.set_ylabel('Radius of Min Enclosing Circle')
+    ax.set_title('Evolution of Min Enclosing Circle Radius')
+    ax.legend()
+    return fig
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, help="Use a nonnegative integer to repeat a run.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Print statistics for 10,000 chains. The default seed is 42.")
+    mode.add_argument("--output-dir", type=Path, default=Path("."), help="Save the frames, video and plot in this directory.")
+    args = parser.parse_args()
+    seed = args.seed
+    if seed is None:
+        seed = 42 if args.check else secrets.randbits(32)
+    if seed < 0:
+        parser.error("--seed must be nonnegative")
+
+    rng = np.random.default_rng(seed)
+    if args.check:
+        print("Frame    Mean circle radius    RMS end-to-end distance")
+        for frame, mean_radius, distances_squared in sample_chain_sizes(rng):
+            rms_distance = np.sqrt(np.mean(distances_squared))
+            print(f"{frame:5d}    {mean_radius:18.3f}    {rms_distance:23.3f}")
+        return
+
+    print(f"Random seed: {seed}")
+    radii = render_animation(rng, args.output_dir)
+    plot_radius_evolution(radii).savefig(args.output_dir / "radius_evolution.png")
+    print("The fits show trends only. Chi-squared/NDF is undefined because the frames are correlated and no covariance matrix is available.")
+    print(f"Saved the frames, video and plot in {args.output_dir.resolve()}")
+
+
+if __name__ == "__main__":
+    main()
