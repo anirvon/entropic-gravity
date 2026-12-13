@@ -1,0 +1,6 @@
+/frames/
+/entropic_string_evolution.mp4
+/radius_evolution.png
+.venv/
+__pycache__/
+*.py[cod]
