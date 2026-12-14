@@ -117,6 +117,27 @@ To use a different sample, run `python3 entropic_string.py --check --seed 7`.
 python3 -m unittest discover -s test -v
 ```
 
-## Reference
+## How the chain illustrates entropic gravity
 
 The simulation uses the polymer example from [Section 2 and Figure 1 of Erik Verlinde’s *On the Origin of Gravity and the Laws of Newton*](https://arxiv.org/pdf/1001.0785#page=4).
+
+To reach the full length of the chain, all nine links must point in the same direction.
+Many different arrangements put the two ends closer together.
+Random turns give the chain access to these arrangements. The straight chain usually coils after release.
+
+For an ideal polymer in a heat bath, let $x$ be the extension along the direction of stretch.
+Let $\Omega(x)$ measure the number of configurations available at that extension.
+If their energy is independent of the extension, the entropy and the mean restoring force obey
+
+$$
+S(x) = k_{\mathrm B}\ln\Omega(x), \qquad F_x = T\frac{\partial S}{\partial x}.
+$$
+
+Here $k_{\mathrm B}$ is Boltzmann's constant and $T$ is the absolute temperature.
+Near full extension, a further increase in $x$ reduces the entropy. The force therefore points back toward smaller extensions.
+The animation shows the statistical tendency behind this force. It measures the size of the chain. It does not measure the force.
+
+In [Section 3 of the paper](https://arxiv.org/pdf/1001.0785#page=7), Verlinde proposes that a similar mechanism can produce gravitational attraction.
+In his proposal, the entropy associated with a surface increases as a particle approaches it.
+The inverse-square law requires additional assumptions about how the surface stores information and energy.
+The dashed circle in this animation only measures the size of the chain.
