@@ -7,25 +7,17 @@ The plot shows the radius of the minimum enclosing circle against frame number, 
 
 **[10,000-chain check](#check-the-result-across-10000-chains)** · At frame 100, the root mean square (RMS) distance between the ends was **2.981 link lengths**. The theoretical value is **3.000** to three decimal places.
 
-[Quick start](#quick-start) · [Examples](#choose-a-simulation) · [Options](#command-line-options) · [Output files](#find-the-results) · [Radius plot](#read-the-radius-plot)
+[Quick start](#quick-start) · [Examples](#choose-a-simulation) · [Options](#command-line-options) · [Setup](#setup) · [Output files](#find-the-results) · [Radius plot](#read-the-radius-plot)
 
 ## Quick start
 
-Use Python 3.10 or later on Linux or WSL. PyAV needs an H.264 encoder to create the video.
-If you already have the repository, open its directory and skip the first two commands.
+Run the simulation from the project directory with Python 3.10 or later. If you need the code or Python packages, see [Setup](#setup).
 
 ```bash
-git clone https://github.com/anirvon/entropic-gravity.git
-cd entropic-gravity
+python3 entropic_string.py
 ```
 
-Set up the Python environment once.
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-```
+The default run keeps the first point at the origin. It saves **`entropic_string_evolution.mp4`** and **`radius_evolution.png`** in the current directory.
 
 **Run both views side by side** with the same sequence of turns as the [comparison video](demo/reference-frames.mp4).
 
@@ -33,12 +25,7 @@ python3 -m pip install -r requirements.txt
 python3 entropic_string.py --view both --seed 42 --output-dir runs/both
 ```
 
-The script saves two main results without opening a window.
-
-- Open **`runs/both/entropic_string_evolution.mp4`** to watch the chain in both reference frames.
-- Open **`runs/both/radius_evolution.png`** to see the radius of the minimum enclosing circle at each frame, with exponential and inverse decay fits.
-
-In a new terminal, run `source .venv/bin/activate` from the project directory before you run the script.
+Open the video and the fitted radius plot in `runs/both/`. The script saves the files without opening a window.
 
 ## Choose a simulation
 
@@ -65,6 +52,37 @@ Run `python3 entropic_string.py --help` to see these options in the terminal.
 | `-h`, `--help` | Show the options and exit. | Off |
 
 You can use `--seed` with `--check`. The options `--view` and `--output-dir` apply only to animations.
+
+## Setup
+
+If you need a copy of the project, run these commands on Linux or WSL.
+
+```bash
+git clone https://github.com/anirvon/entropic-gravity.git
+cd entropic-gravity
+```
+
+If your Python environment already has the [required packages](requirements.txt), go straight to the [quick start](#quick-start).
+PyAV needs an H.264 encoder to create the video.
+
+To install missing packages in an existing Python environment that you manage, run this command.
+
+```bash
+python3 -m pip install -r requirements.txt
+```
+
+### Optional virtual environment
+
+To keep the project packages separate, use these commands instead. Create the environment and install the packages once.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+```
+
+If you use this environment, run `source .venv/bin/activate` from the project directory in each new terminal.
+Run `deactivate` to leave the environment.
 
 ## Find the results
 
