@@ -16,6 +16,7 @@ from scipy.optimize import curve_fit
 N_LINKS = 9
 STEPS = 100
 MAX_TURN = np.pi / 4
+VIEW_TITLES = {"fixed-end": "First point at the origin", "center-of-mass": "Center of mass at the origin"}
 
 
 def simulate_chains(rng, n_chains=1, steps=STEPS):
@@ -46,28 +47,46 @@ def sample_chain_sizes(rng):
             yield frame, np.mean(radii), distances_squared
 
 
-def plot_frame(ax, points, frame_idx):
-    """Draw the chain and its enclosing circle. Return the radius."""
-    ax.clear()
-    ax.plot(points[:, 0], points[:, 1], '-o')
+def plot_frame(axes, points, frame_idx, views):
+    """Draw the same chain in each reference frame. Return its enclosing radius."""
+    # Each point has the same mass. Translate the circle with the chain.
+    mass_center = points.mean(axis=0)
     center, radius = enclosing_circle(points)
-    ax.add_patch(Circle(center, radius, color='blue', fill=False, linestyle='--', linewidth=1.5, alpha=0.5))
-
+    caption = f"Frame {frame_idx}, Radius of Min Enclosing Circle: {radius:.2f}"
+    show_center = "center-of-mass" in views
     limit = N_LINKS + 1
-    ax.set_xlim(-limit, limit)
-    ax.set_ylim(-limit, limit)
-    ax.set_aspect('equal', adjustable='box')
-    ax.set_title(f"Frame {frame_idx}, Radius of Min Enclosing Circle: {radius:.2f}")
+    for ax, view in zip(axes, views, strict=True):
+        origin = mass_center if view == "center-of-mass" else points[0]
+        positions = points - origin
+        ax.clear()
+        ax.plot(positions[:, 0], positions[:, 1], '-o')
+        ax.add_patch(Circle(center - origin, radius, color='blue', fill=False, linestyle='--', linewidth=1.5, alpha=0.5))
+        ax.set_xlim(-limit, limit)
+        ax.set_ylim(-limit, limit)
+        ax.set_aspect('equal', adjustable='box')
+        ax.set_title(VIEW_TITLES[view] if show_center else caption)
+        if show_center:
+            x, y = mass_center - origin
+            ax.plot(x, y, 'k+', markersize=12, markeredgewidth=2, label="Center of mass")
+
+    if show_center:
+        fig = axes[0].figure
+        fig.suptitle(caption)
+        if not fig.legends:
+            fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", bbox_to_anchor=(0.5, 0.02))
     return radius
 
 
-def render_animation(rng, output_dir, steps=STEPS):
+def render_animation(rng, output_dir, steps=STEPS, view="fixed-end"):
     """Save each frame as a PNG and encode the same pixels in the video."""
     frame_dir = output_dir / "frames"
     frame_dir.mkdir(parents=True, exist_ok=True)
     fig = Figure(figsize=(16, 9), dpi=100)
     canvas = FigureCanvasAgg(fig)
-    ax = fig.subplots()
+    views = tuple(VIEW_TITLES) if view == "both" else (view,)
+    axes = fig.subplots(ncols=len(views), squeeze=False)[0]
+    if view == "both":
+        fig.subplots_adjust(left=0.045, right=0.975, wspace=0.15)
     radii = []
 
     with av.open(str(output_dir / "entropic_string_evolution.mp4"), mode="w") as video:
@@ -76,7 +95,7 @@ def render_animation(rng, output_dir, steps=STEPS):
         stream.pix_fmt = "yuv420p"
 
         for index, chains in enumerate(simulate_chains(rng, steps=steps)):
-            radii.append(plot_frame(ax, chains[0], index))
+            radii.append(plot_frame(axes, chains[0], index, views))
             canvas.print_png(frame_dir / f"frame_{index:04d}.png")
             frame = av.VideoFrame.from_ndarray(np.asarray(canvas.buffer_rgba()), format="rgba")
             for packet in stream.encode(frame):
@@ -129,10 +148,13 @@ def plot_radius_evolution(radii):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, help="Use a nonnegative integer to repeat a run.")
+    parser.add_argument("--view", choices=(*VIEW_TITLES, "both"), help="Choose the origin or compare both views. The default is fixed-end.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Print statistics for 10,000 chains. The default seed is 42.")
     mode.add_argument("--output-dir", type=Path, default=Path("."), help="Save the frames, video and plot in this directory.")
     args = parser.parse_args()
+    if args.check and args.view:
+        parser.error("--view applies only to the animation")
     seed = args.seed
     if seed is None:
         seed = 42 if args.check else secrets.randbits(32)
@@ -148,7 +170,7 @@ def main():
         return
 
     print(f"Random seed: {seed}")
-    radii = render_animation(rng, args.output_dir)
+    radii = render_animation(rng, args.output_dir, view=args.view or "fixed-end")
     plot_radius_evolution(radii).savefig(args.output_dir / "radius_evolution.png")
     print("The fits show trends only. Chi-squared/NDF is undefined because the frames are correlated and no covariance matrix is available.")
     print(f"Saved the frames, video and plot in {args.output_dir.resolve()}")

@@ -6,8 +6,9 @@ from tempfile import TemporaryDirectory
 
 import av
 import numpy as np
+from matplotlib.figure import Figure
 
-from entropic_string import enclosing_circle, plot_radius_evolution, render_animation, sample_chain_sizes, simulate_chains
+from entropic_string import enclosing_circle, plot_frame, plot_radius_evolution, render_animation, sample_chain_sizes, simulate_chains
 
 
 class EntropicStringTest(unittest.TestCase):
@@ -33,6 +34,24 @@ class EntropicStringTest(unittest.TestCase):
         first = list(simulate_chains(np.random.default_rng(3), steps=10))
         second = list(simulate_chains(np.random.default_rng(3), steps=10))
         np.testing.assert_array_equal(first, second)
+
+    def test_center_of_mass_view_translates_the_chain_and_circle_together(self):
+        axes = Figure().subplots(ncols=2)
+        for frame, chains in enumerate(simulate_chains(np.random.default_rng(42), steps=3)):
+            points = chains[0].copy()
+            radius = plot_frame(axes, chains[0], frame, ("fixed-end", "center-of-mass"))
+            fixed, centered = axes
+            shifted = centered.lines[0].get_xydata()
+            np.testing.assert_array_equal(chains[0], points)
+            np.testing.assert_array_equal(fixed.lines[0].get_xydata(), points)
+            np.testing.assert_allclose(shifted.mean(axis=0), 0, atol=1e-14)
+            np.testing.assert_allclose(shifted - shifted[0], points, atol=1e-14)
+            np.testing.assert_allclose(fixed.lines[1].get_xydata()[0], points.mean(axis=0))
+            np.testing.assert_array_equal(centered.lines[1].get_xydata()[0], [0, 0])
+            np.testing.assert_allclose(centered.patches[0].center, fixed.patches[0].center - points.mean(axis=0))
+            self.assertEqual(centered.patches[0].radius, fixed.patches[0].radius)
+            self.assertEqual(radius, enclosing_circle(points)[1])
+        self.assertEqual(len(axes[0].figure.legends), 1)
 
     def test_mean_squared_end_to_end_distance(self):
         # A turn multiplies the mean x component by sin(angle)/angle.
