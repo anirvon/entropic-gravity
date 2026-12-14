@@ -2,7 +2,7 @@
 
 Watch a stretched chain coil as its links turn at random. Use the Python simulation to compare two reference frames or measure the size of 10,000 chains.
 
-**Watch a demo** · [Side by side](demo/reference-frames.mp4) · [Center of mass](demo/center-of-mass.mp4) · [Fixed end](demo/chain.mp4)
+**Demo results** · [Side-by-side video](demo/reference-frames.mp4) · [Radius plot with both fits](demo/radius_evolution.png) · [Center-of-mass video](demo/center-of-mass.mp4) · [Fixed-end video](demo/chain.mp4)
 
 **Run it yourself** · [Quick start](#quick-start) · [Examples](#choose-a-simulation) · [Options](#command-line-options) · [Output files](#find-the-results)
 
@@ -30,7 +30,10 @@ python3 -m pip install -r requirements.txt
 python3 entropic_string.py --view both --seed 42 --output-dir runs/both
 ```
 
-Open **`runs/both/entropic_string_evolution.mp4`** to watch the result. The script saves the video without opening a window.
+The script saves two main results without opening a window.
+
+- Open **`runs/both/entropic_string_evolution.mp4`** to watch the chain in both reference frames.
+- Open **`runs/both/radius_evolution.png`** to see the radius of the minimum enclosing circle at each frame, with exponential and inverse decay fits.
 
 In a new terminal, run `source .venv/bin/activate` from the project directory before you run the script.
 
@@ -67,8 +70,8 @@ You can use `--seed` with `--check`. The options `--view` and `--output-dir` app
 | File | Contents |
 | --- | --- |
 | `entropic_string_evolution.mp4` | A 10.1-second H.264 video at 1600 × 900 pixels and 10 frames per second |
+| `radius_evolution.png` | One [radius plot with both fits](#read-the-radius-plot) for the chain, even when both views are visible |
 | `frames/frame_0000.png` through `frames/frame_0100.png` | The initial chain and 100 successive steps |
-| `radius_evolution.png` | One [radius plot](#read-the-radius-plot) for the chain, even when both views are visible |
 
 ## What the animation shows
 
@@ -121,8 +124,13 @@ The dashed circle in this animation only measures the size of the chain.
 
 ## Read the radius plot
 
-The blue points show the radius in units of one link length. The dashed curves show two possible trends for a single chain.
-For frame number $n$, the red curve is $a e^{-bn}+c$ and the green curve is $a/(n+b)+c$.
+This plot comes from the [side-by-side video](demo/reference-frames.mp4) with seed 42. Both views give the same radius at every frame.
+For example, the radius decreases from 4.14 link lengths at frame 24 to 1.00 at frame 35.
+
+![Radius of the minimum enclosing circle versus frame number for seed 42, with exponential and inverse decay fits](demo/radius_evolution.png)
+
+The blue points show the radius in units of one link length. Each dashed curve shows a possible trend for this run.
+For frame number $n$, the red exponential fit is $a e^{-bn}+c$ and the green inverse fit is $a/(n+b)+c$.
 The script fits $a$, $b$, and $c$ separately for each curve. It keeps $a$ and $c$ nonnegative and $b$ positive.
 
 Each fit gives equal weight to all 101 radii. Three fitted parameters give $101-3=98$ nominal degrees of freedom.

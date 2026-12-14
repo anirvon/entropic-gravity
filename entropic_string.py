@@ -171,9 +171,12 @@ def main():
 
     print(f"Random seed: {seed}")
     radii = render_animation(rng, args.output_dir, view=args.view or "fixed-end")
-    plot_radius_evolution(radii).savefig(args.output_dir / "radius_evolution.png")
+    output_dir = args.output_dir.resolve()
+    plot_radius_evolution(radii).savefig(output_dir / "radius_evolution.png")
+    print(f"Saved the video to {output_dir / 'entropic_string_evolution.mp4'}")
+    print(f"Saved the radius plot to {output_dir / 'radius_evolution.png'}")
+    print(f"Saved the frames in {output_dir / 'frames'}")
     print("The fits show trends only. Chi-squared/NDF is undefined because the frames are correlated and no covariance matrix is available.")
-    print(f"Saved the frames, video and plot in {args.output_dir.resolve()}")
 
 
 if __name__ == "__main__":
